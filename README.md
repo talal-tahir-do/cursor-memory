@@ -73,7 +73,7 @@ If you prefer to set things up yourself:
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/talaltahir/cursor-memory.git ~/.cursor-memory
+git clone https://github.com/talal-tahir-do/cursor-memory.git ~/.cursor-memory
 
 # 2. Install dependencies
 cd ~/.cursor-memory

@@ -4,7 +4,7 @@ set -euo pipefail
 INSTALL_DIR="$HOME/.cursor-memory"
 RULES_DIR="$HOME/.cursor/rules"
 MCP_CONFIG="$HOME/.cursor/mcp.json"
-REPO_URL="https://github.com/talaltahir/cursor-memory.git"
+REPO_URL="https://github.com/talal-tahir-do/cursor-memory.git"
 
 echo "cursor-memory installer"
 echo "======================"
