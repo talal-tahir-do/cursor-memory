@@ -34,31 +34,59 @@ The agent is guided by a Cursor rule that teaches it to store decisions, prefere
 
 ## Install
 
-**Prerequisites**: [uv](https://docs.astral.sh/uv/) (Python package manager)
+### Prerequisites
+
+| Requirement | Version | Check | Install |
+|-------------|---------|-------|---------|
+| Python | 3.10 or higher | `python3 --version` | [python.org](https://www.python.org/downloads/) or `brew install python` |
+| uv | any | `uv --version` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| Git | any | `git --version` | `brew install git` or [git-scm.com](https://git-scm.com/) |
+| Cursor | any | -- | [cursor.com](https://www.cursor.com/) |
+
+### Quick install (recommended)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/talaltahir/cursor-memory/main/install.sh | bash
 ```
 
-The installer:
+The script handles everything:
 
-1. Clones the repo to `~/.cursor-memory/`
-2. Installs Python dependencies via `uv`
-3. Copies the Cursor rule to `~/.cursor/rules/`
-4. Adds the MCP server to `~/.cursor/mcp.json`
+1. Checks that `uv` is installed (exits with instructions if not)
+2. Clones the repo to `~/.cursor-memory/`
+3. Installs Python dependencies via `uv sync`
+4. Copies the Cursor rule to `~/.cursor/rules/memory.mdc`
+5. Adds the MCP server entry to `~/.cursor/mcp.json` (creates the file if missing, merges if it already exists)
 
-After installation, restart Cursor and verify the `memory` server shows a green status in **Settings > Cursor Settings > MCP**.
+If you already have a `~/.cursor-memory/` directory from a previous install, the script pulls the latest version and preserves your existing `memory.db`.
+
+### After installation
+
+1. Restart Cursor (or reload the window with `Cmd+Shift+P` > `Developer: Reload Window`)
+2. Go to **Settings > Cursor Settings > MCP**
+3. Verify the `memory` server shows a green dot
+4. Open a new agent session and ask: `"remember that I installed cursor-memory today"`
+5. In another session, ask: `"recall what I stored recently"` to confirm it works
 
 ### Manual installation
 
+If you prefer to set things up yourself:
+
 ```bash
+# 1. Clone the repo
 git clone https://github.com/talaltahir/cursor-memory.git ~/.cursor-memory
+
+# 2. Install dependencies
 cd ~/.cursor-memory
 uv sync
+
+# 3. Copy the Cursor rule
+mkdir -p ~/.cursor/rules
 cp rules/memory.mdc ~/.cursor/rules/memory.mdc
+
+# 4. Add MCP server config
 ```
 
-Then add to `~/.cursor/mcp.json`:
+Add the following to `~/.cursor/mcp.json` (create the file if it does not exist):
 
 ```json
 {
@@ -71,7 +99,53 @@ Then add to `~/.cursor/mcp.json`:
 }
 ```
 
-Replace `/absolute/path/to/.cursor-memory` with the actual path (e.g. `/Users/yourname/.cursor-memory`).
+Replace `/absolute/path/to/.cursor-memory` with the actual expanded path on your machine (e.g. `/Users/yourname/.cursor-memory`). The `~` shorthand does not work here -- use the full path.
+
+If you already have other MCP servers in `mcp.json`, add the `"memory"` entry inside the existing `"mcpServers"` object.
+
+### Troubleshooting
+
+**Server shows red/error status in Cursor MCP settings**
+
+Check that `uv` is on your PATH and the path in `mcp.json` is correct:
+
+```bash
+uv --directory ~/.cursor-memory run server.py --stats
+```
+
+If this prints stats output, the server works and the issue is the path in `mcp.json`.
+
+**`uv: command not found`**
+
+Install uv:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Then restart your terminal so the PATH update takes effect.
+
+**Python version too old**
+
+uv will automatically download and use a compatible Python version. If you see Python-related errors, try:
+
+```bash
+cd ~/.cursor-memory
+uv python install 3.13
+uv sync
+```
+
+### Updating
+
+Pull the latest version:
+
+```bash
+cd ~/.cursor-memory
+git pull
+uv sync
+```
+
+Your memories in `memory.db` are preserved across updates.
 
 ## Tools
 
@@ -99,7 +173,23 @@ The included Cursor rule also teaches the agent to store and recall memories aut
 
 ## Analytics
 
-Every tool call is tracked. The `stats` tool shows:
+Every tool call is tracked. View stats in three ways:
+
+**In-session** (ask your agent): `"show memory stats"`
+
+**CLI** (terminal):
+
+```bash
+uv --directory ~/.cursor-memory run server.py --stats
+```
+
+**JSON export** (for dashboards or sharing):
+
+```bash
+uv --directory ~/.cursor-memory run server.py --stats --json
+```
+
+Example output:
 
 ```
 Memories: 47 active, 52 stored, 5 deleted
@@ -118,6 +208,47 @@ Top tags: backend (12), api (9), database (7)
 **How token savings are estimated**: Each recalled memory replaces context that would otherwise need to be re-typed by the user (~500-2000 tokens) plus agent exploration to rediscover the same information (~1000-5000 tokens of file reads and searches). We use a conservative 4x multiplier: each token recalled saves approximately 4 tokens of re-explanation and re-exploration.
 
 The per-user cost saving is modest, but it compounds across a team. A 10-person engineering team recalling 50 memories per day avoids approximately 1M tokens per month of redundant context.
+
+## Benchmarks
+
+Run the benchmark yourself:
+
+```bash
+uv --directory ~/.cursor-memory run benchmark.py
+```
+
+Results on Apple M-series, SQLite 3.50, Python 3.13:
+
+### Response time
+
+| Scale | Avg | P50 | P95 | P99 |
+|-------|-----|-----|-----|-----|
+| 1K memories | 0.13ms | 0.12ms | 0.23ms | 0.25ms |
+| 10K memories | 0.62ms | 0.38ms | 1.74ms | 1.77ms |
+| 100K memories | 5.08ms | 2.56ms | 17.25ms | 18.17ms |
+
+At typical usage (hundreds to low thousands of memories), search is sub-millisecond. Even at 100K memories, the average query completes in ~5ms.
+
+### Insert time
+
+| Scale | Avg per insert | Total | DB Size |
+|-------|---------------|-------|---------|
+| 1K | 0.02ms | 0.02s | < 1 MB |
+| 10K | 0.02ms | 0.20s | < 1 MB |
+| 100K | 0.02ms | 2.07s | 21.3 MB |
+
+### Search accuracy
+
+| Query type | Matched | Total | Accuracy |
+|------------|---------|-------|----------|
+| Exact keyword | 8 | 8 | 100% |
+| Partial keyword | 6 | 6 | 100% |
+| Paraphrased (no keyword overlap) | 0 | 4 | 0% |
+| Unrelated (correctly returns 0) | 2 | 2 | 100% |
+
+**What this means**: When the search query shares keywords with the stored memory, FTS5 finds it 100% of the time. When the query is paraphrased with completely different words (e.g. searching "database choice for reports" to find a memory about "PostgreSQL vs MySQL for analytics"), FTS5 will miss it.
+
+In practice, this is less of a problem than it looks. Cursor's agent formulates the search queries, and it has full conversation context. It naturally uses relevant keywords and can retry with different terms if the first query returns nothing. The Cursor rule instructs the agent to do this.
 
 ## Configuration
 

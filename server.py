@@ -1,5 +1,7 @@
 import sqlite3
 import os
+import argparse
+import json
 from mcp.server.fastmcp import FastMCP
 
 DB_PATH = os.environ.get(
@@ -223,9 +225,8 @@ def list_memories(category: str = "", limit: int = 20) -> str:
     return f"{len(results)} memories:\n\n" + "\n".join(results)
 
 
-@mcp.tool()
-def stats() -> str:
-    """Show memory usage analytics and estimated token savings."""
+def gather_stats() -> dict:
+    """Collect all analytics data into a dictionary."""
     db = get_db()
 
     memory_count = db.execute("SELECT COUNT(*) as c FROM memories").fetchone()["c"]
@@ -248,7 +249,7 @@ def stats() -> str:
         "SELECT COUNT(DISTINCT DATE(created_at)) as d FROM analytics"
     ).fetchone()["d"]
 
-    top_tags = db.execute(
+    top_tags_rows = db.execute(
         "SELECT tags FROM memories WHERE tags != '' ORDER BY created_at DESC LIMIT 50"
     ).fetchall()
 
@@ -259,37 +260,73 @@ def stats() -> str:
     tokens_saved = tokens_recalled * 4
     cost_saved = tokens_saved / 1_000_000 * 3.0
 
+    tag_count: dict[str, int] = {}
+    for row in top_tags_rows:
+        for tag in row["tags"].split(","):
+            tag = tag.strip()
+            if tag:
+                tag_count[tag] = tag_count.get(tag, 0) + 1
+    sorted_tags = sorted(tag_count.items(), key=lambda x: x[1], reverse=True)[:10]
+
+    return {
+        "memories_active": memory_count,
+        "memories_stored": stored["c"],
+        "memories_deleted": deleted["c"],
+        "recalls_total": recalled["c"],
+        "tokens_stored": tokens_stored,
+        "tokens_recalled": tokens_recalled,
+        "tokens_saved_estimate": tokens_saved,
+        "cost_saved_estimate_usd": round(cost_saved, 4),
+        "active_days": active_days,
+        "categories": {row["category"]: row["c"] for row in categories},
+        "top_tags": {t: c for t, c in sorted_tags},
+    }
+
+
+def format_stats(data: dict) -> str:
+    """Format stats dict as human-readable text."""
     lines = [
-        f"Memories: {memory_count} active, {stored['c']} stored, {deleted['c']} deleted",
-        f"Recalls: {recalled['c']} total",
+        f"Memories: {data['memories_active']} active, {data['memories_stored']} stored, {data['memories_deleted']} deleted",
+        f"Recalls: {data['recalls_total']} total",
         "",
-        f"Tokens stored: {tokens_stored:,}",
-        f"Tokens recalled: {tokens_recalled:,} (served from memory)",
-        f"Estimated tokens saved: {tokens_saved:,} (vs re-explanation + exploration)",
-        f"Estimated cost saved: ${cost_saved:.2f} (at $3/M input tokens)",
+        f"Tokens stored: {data['tokens_stored']:,}",
+        f"Tokens recalled: {data['tokens_recalled']:,} (served from memory)",
+        f"Estimated tokens saved: {data['tokens_saved_estimate']:,} (vs re-explanation + exploration)",
+        f"Estimated cost saved: ${data['cost_saved_estimate_usd']:.2f} (at $3/M input tokens)",
         "",
-        f"Active days: {active_days}",
+        f"Active days: {data['active_days']}",
     ]
 
-    if categories:
-        cat_parts = [f"{row['category']} ({row['c']})" for row in categories]
+    if data["categories"]:
+        cat_parts = [f"{k} ({v})" for k, v in data["categories"].items()]
         lines.append(f"Categories: {', '.join(cat_parts)}")
 
-    if top_tags:
-        tag_count: dict[str, int] = {}
-        for row in top_tags:
-            for tag in row["tags"].split(","):
-                tag = tag.strip()
-                if tag:
-                    tag_count[tag] = tag_count.get(tag, 0) + 1
-        sorted_tags = sorted(tag_count.items(), key=lambda x: x[1], reverse=True)[:10]
-        if sorted_tags:
-            tag_parts = [f"{t} ({c})" for t, c in sorted_tags]
-            lines.append(f"Top tags: {', '.join(tag_parts)}")
+    if data["top_tags"]:
+        tag_parts = [f"{k} ({v})" for k, v in data["top_tags"].items()]
+        lines.append(f"Top tags: {', '.join(tag_parts)}")
 
     return "\n".join(lines)
 
 
+@mcp.tool()
+def stats() -> str:
+    """Show memory usage analytics and estimated token savings."""
+    return format_stats(gather_stats())
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="cursor-memory MCP server")
+    parser.add_argument("--stats", action="store_true", help="Print analytics and exit")
+    parser.add_argument("--json", action="store_true", help="Output stats as JSON (use with --stats)")
+    args = parser.parse_args()
+
     init_db()
-    mcp.run()
+
+    if args.stats:
+        data = gather_stats()
+        if args.json:
+            print(json.dumps(data, indent=2))
+        else:
+            print(format_stats(data))
+    else:
+        mcp.run()
