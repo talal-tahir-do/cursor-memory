@@ -1,0 +1,34 @@
+---
+description: Persistent memory across sessions using the memory MCP server
+globs:
+alwaysApply: true
+---
+
+# Memory
+
+You have access to a persistent memory system via four MCP tools: `remember`, `recall`, `forget`, and `list_memories`.
+
+## When to recall
+
+- At the start of a session, recall memories related to the current project or task before doing work. Use the project name or relevant keywords as the query.
+- Before making a decision that might have been discussed before, check if there is a stored memory about it.
+
+## When to remember
+
+- After the user states a preference about code style, tooling, or workflow, store it with category "preference".
+- After making or agreeing on an architectural or design decision, store a concise summary with category "decision".
+- After fixing a non-trivial bug, store the root cause and fix with category "bug_fix".
+- When you discover a recurring pattern in the codebase, store it with category "pattern".
+- For important project context that would be useful in future sessions, store it with category "context".
+
+## Tagging
+
+Always include the project name as a tag (e.g. "uptime-robot", "cg-apiserver", "flexible-middleware"). Add additional descriptive tags as relevant.
+
+## Guidelines
+
+- Keep memory content concise but complete enough to be useful without the original conversation.
+- Do not store trivial information or things easily found by reading code.
+- Do not store sensitive data like passwords, keys, or tokens.
+- When recalling, try multiple queries if the first returns no results.
+- You do not need to announce every memory operation to the user. Store and recall silently as part of your workflow.
